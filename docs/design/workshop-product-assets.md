@@ -12,6 +12,34 @@ panel provides readable descriptions, actions, state announcements, and full-ima
 links for the three screenshot stations. Nothing operates a real product account
 or device.
 
+## Environment restoration — November 27, 2026
+
+The second workbench iteration restores the existing
+`client/public/images/workshop/nicks-workshop.webp` conceptual room. Its worn oak,
+tool-filled pegboard, layered shelves, plants, warm task lighting, and cool window
+light are the visual foundation. It remains an illustration of a workshop, not a
+photograph of Nick's actual space. No new room or product imagery was generated.
+
+The sparse Three.js room has been removed, along with its renderer and dependencies.
+Native document scrolling now moves a DOM camera through the original environment;
+product imagery and the original card/fan illustrations remain live HTML and SVG
+layers. Descriptions and controls stay outside the transformed scene so they remain
+readable during close-ups.
+
+The five stations remain Watchpoint on the monitor, Somethings on its own tabletop
+phone, Recollect AI on the tablet, Better Saunum on the controller, and Guitar
+Rudiments beside the bench with its separate practice phone. Their existing asset
+provenance and the distinction between authentic screenshots and portfolio demos
+below remain unchanged.
+
+Validation for this restoration: TypeScript check, all 12 isolated regression
+tests, and production build pass. Chrome checks covered all five stations,
+native station navigation, the card flip, the fan toggle with temperature still
+visible, Somethings screenshot switching, explicit guitar sound, paused motion,
+and keyboard access to the screenshot link inside a scrollable story. Layouts
+were inspected at desktop, 390×844, 320×568, and 844×390. The system reduced-motion
+preference shares the checked instant-camera path; the OS setting was not changed.
+
 ## Watchpoint
 
 - Portfolio asset: `client/public/images/workshop/products/watchpoint-preview.png`.
