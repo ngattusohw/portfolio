@@ -309,10 +309,16 @@ export default function CuriosityWorkbench() {
           index => pickRef.current(index),
           () => { if (!cancelled) setSceneState("ready"); },
           () => { if (!cancelled) setSceneState("fallback"); },
-          points => points.forEach((point,index) => {
-            const element=markers.current[index];
-            if(element)element.style.transform=`translate(${point.x}px,${point.y}px) translate(-50%, -50%)`;
-          }));
+          points => {
+            const overview = section.current?.querySelector<HTMLElement>(".workshop-overview");
+            const limit = !frameRef.current.mobile && overview && lens.current
+              ? overview.getBoundingClientRect().top - lens.current.getBoundingClientRect().top - 30
+              : Infinity;
+            points.forEach((point,index) => {
+              const element=markers.current[index];
+              if(element)element.style.transform=`translate(${point.x}px,${Math.min(point.y, limit)}px) translate(-50%, -50%)`;
+            });
+          });
       } catch { if (!cancelled) setSceneState("fallback"); }
     }).catch(() => { if (!cancelled) setSceneState("fallback"); });
     return () => { cancelled = true; engine.current?.dispose(); engine.current = null; };
