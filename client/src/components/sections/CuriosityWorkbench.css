@@ -1,4 +1,4 @@
-/* One continuous photographic room, explored with a native-scroll camera. */
+/* A physical Three.js room, with the original illustrated room as a fast fallback. */
 .workshop-tour {
   position: relative;
   height: 590svh;
@@ -415,3 +415,12 @@
 }
 .workshop-tour[data-motion="off"] *, .workshop-tour[data-motion="off"] *::before, .workshop-tour[data-motion="off"] *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .workshop-tour *, .workshop-tour *::before, .workshop-tour *::after { animation: none !important; transition: none !important; } }
+
+.workshop-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: pan-y; opacity: 1; }
+.workshop-tour[data-scene="ready"] .workshop-canvas { opacity: 1; }
+.workshop-tour[data-scene="ready"][data-station="0"] .workshop-canvas { cursor: pointer; }
+.workshop-tour[data-scene="ready"] .workshop-vignette { background: linear-gradient(180deg, #10151055, transparent 24%, transparent 54%, #0c120ec9 100%); }
+.workshop-tour[data-scene="ready"]:not([data-station="0"]) .workshop-vignette { background: linear-gradient(90deg, transparent 35%, #13161200 55%, #1316129c 100%); }
+@media(max-width:900px) { .workshop-tour[data-scene="ready"] .workshop-vignette { background: linear-gradient(#13161288, transparent 12%, transparent 88%, #13161288); } }
+
+.workshop-hotspot--3d { left: 0; top: 0; will-change: transform; }
