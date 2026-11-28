@@ -16,6 +16,7 @@ import {
   workshopAssets,
   type WorkshopStation,
 } from "./WorkshopProjectVisuals";
+import { tourStops, type WorkshopFrame } from "./workshop3d/tour";
 import "./CuriosityWorkbench.css";
 
 const stations = [
@@ -95,22 +96,20 @@ const stations = [
     link: "Open Guitar Rudiments",
   },
 ];
-const stops = [0, ...stations.map((_, index) => 0.2 + index * 0.19)];
-const frames = [
-  { at: 0, pose: 0 },
-  { at: 0.045, pose: 0 },
-  ...stops.slice(1).flatMap((stop, index) => [
-    { at: stop - 0.035, pose: index + 1 },
-    { at: Math.min(1, stop + 0.035), pose: index + 1 },
-  ]),
-  { at: 1, pose: stations.length },
-];
+const stops = tourStops;
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, value));
 
 /** Native document scroll drives one camera across a single, continuous room. */
 export default function CuriosityWorkbench() {
   const section = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const markers = useRef<(HTMLButtonElement | null)[]>([]);
+  const engine = useRef<{ invalidate: () => void; dispose: () => void } | null>(null);
+  const [sceneState, setSceneState] = useState<"loading" | "ready" | "fallback">("loading");
+  const progressRef = useRef(0);
+  const pickRef = useRef<(index: number) => void>(() => {});
+  const frameRef = useRef<WorkshopFrame>({ progress: 0, active: 0, motion: false, visible: true, fanOn: true, flipped: false, alternate: false, strumming: false, storyWidth: 0, storyHeight: 0, mobile: false });
   const lens = useRef<HTMLDivElement>(null);
   const consoleRef = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLDivElement>(null);
@@ -205,35 +204,6 @@ export default function CuriosityWorkbench() {
     const element = section.current;
     if (!element) return;
     let scheduled = 0;
-    const pose = (index: number) => {
-      if (index === 0) return {
-        scale: 1,
-        x: (size.width - sceneWidth) / 2,
-        y: size.mobile
-          ? (size.height - sceneHeight) * 0.36
-          : clamp((size.height - sceneHeight) / 2, size.height - sceneHeight, 0),
-      };
-      const station = stations[index - 1];
-      // On desktop the story occupies the right third. On phones the lens is
-      // measured above the story, so long copy cannot cover a product screen.
-      const compact = size.mobile || size.sideways;
-      const availableWidth = Math.max(1, size.width * (compact ? 0.88 : 0.56));
-      const availableHeight = Math.max(1, compact ? size.height * 0.78 : Math.max(120, size.height - 240) * 0.78);
-      const scale = Math.min(
-        compact ? station.mobileZoom : station.zoom,
-        availableWidth / (sceneWidth * station.screenWidth),
-        availableHeight / (sceneHeight * station.screenHeight),
-      );
-      const centerX = size.width * (compact ? 0.5 : 0.34);
-      const centerY = size.height * (compact ? 0.51 : 0.49);
-      return {
-        scale,
-        x: clamp(centerX - station.point.x * sceneWidth * scale,
-          Math.min(0, size.width * (compact ? 1 : 0.60) - sceneWidth * scale), 0),
-        y: clamp(centerY - station.point.y * sceneHeight * scale,
-          Math.min(0, size.height - sceneHeight * scale), Math.max(0, size.height - sceneHeight * scale)),
-      };
-    };
     const update = () => {
       scheduled = 0;
       const travel = Math.max(
@@ -266,26 +236,16 @@ export default function CuriosityWorkbench() {
         setActive(nextActive);
         setAnnouncement("");
       }
-      // Paused/reduced-motion views change only at a station boundary, without travel.
-      if (!motionEnabled) {
-        const target = pose(nextActive);
-        cameraX.set(target.x);
-        cameraY.set(target.y);
-        cameraScale.set(target.scale);
-        return;
-      }
-      let segment = 0;
-      while (segment < frames.length - 2 && progress > frames[segment + 1].at)
-        segment++;
-      const from = frames[segment];
-      const to = frames[segment + 1];
-      const fraction = clamp((progress - from.at) / (to.at - from.at), 0, 1);
-      const eased = fraction * fraction * (3 - 2 * fraction);
-      const a = pose(from.pose);
-      const b = pose(to.pose);
-      cameraX.set(a.x + (b.x - a.x) * eased);
-      cameraY.set(a.y + (b.y - a.y) * eased);
-      cameraScale.set(a.scale + (b.scale - a.scale) * eased);
+      progressRef.current = progress;
+      frameRef.current.progress = progress;
+      frameRef.current.active = nextActive;
+      engine.current?.invalidate();
+      // Keep the image-based room usable when WebGL is unavailable.
+      const station = stations[Math.max(0, nextActive - 1)];
+      const scale = nextActive ? Math.min(size.mobile ? station.mobileZoom : station.zoom, size.height * .72 / (sceneHeight * station.screenHeight)) : 1;
+      cameraX.set(nextActive ? size.width * (size.mobile ? .5 : .34) - station.point.x * sceneWidth * scale : (size.width - sceneWidth) / 2);
+      cameraY.set(nextActive ? size.height * .5 - station.point.y * sceneHeight * scale : (size.height - sceneHeight) / 2);
+      cameraScale.set(scale);
     };
     const schedule = () => {
       if (!scheduled) scheduled = requestAnimationFrame(update);
@@ -328,6 +288,36 @@ export default function CuriosityWorkbench() {
     [paused, reducedMotion],
   );
 
+  pickRef.current = (index) => goTo(index, true);
+  useEffect(() => {
+    frameRef.current = {
+      progress: progressRef.current, active, motion: animationEnabled, visible,
+      fanOn: !alternateViews.tinker, flipped: alternateViews.remember,
+      alternate: alternateViews.somethings, strumming,
+      storyWidth: size.mobile || size.sideways ? 0 : (panel.current?.offsetWidth || 0) + size.width * .07,
+      storyHeight: 0, mobile: size.mobile || size.sideways,
+    };
+    engine.current?.invalidate();
+  }, [active, animationEnabled, visible, alternateViews, strumming, size]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void import("./workshop3d/scene").then(({ createWorkshopScene }) => {
+      if (cancelled || !canvas.current) return;
+      try {
+        engine.current = createWorkshopScene(canvas.current, () => frameRef.current,
+          index => pickRef.current(index),
+          () => { if (!cancelled) setSceneState("ready"); },
+          () => { if (!cancelled) setSceneState("fallback"); },
+          points => points.forEach((point,index) => {
+            const element=markers.current[index];
+            if(element)element.style.transform=`translate(${point.x}px,${point.y}px) translate(-50%, -50%)`;
+          }));
+      } catch { if (!cancelled) setSceneState("fallback"); }
+    }).catch(() => { if (!cancelled) setSceneState("fallback"); });
+    return () => { cancelled = true; engine.current?.dispose(); engine.current = null; };
+  }, []);
+
   useEffect(() => {
     if (panel.current) panel.current.scrollTop = 0;
   }, [active]);
@@ -339,7 +329,7 @@ export default function CuriosityWorkbench() {
       left: button.offsetLeft + button.offsetWidth / 2 - container.clientWidth / 2,
       behavior: motionEnabled ? "smooth" : "instant",
     });
-  }, [active, motionEnabled]);
+  }, [active, motionEnabled, size.width]);
 
   const interact = async () => {
     if (!current) return;
@@ -371,6 +361,7 @@ export default function CuriosityWorkbench() {
       ref={section}
       className="workshop-tour"
       aria-labelledby="hero-title"
+      data-scene={sceneState}
       data-station={active}
       data-motion={animationEnabled ? "on" : "off"}
     >
@@ -380,7 +371,8 @@ export default function CuriosityWorkbench() {
           ref={lens}
           aria-label="A workshop with five interactive project stations"
         >
-          <motion.div
+          <canvas ref={canvas} className="workshop-canvas" aria-hidden="true" />
+          {sceneState !== "ready" && <motion.div
             className="workshop-world"
             style={{
               width: sceneWidth,
@@ -460,8 +452,18 @@ export default function CuriosityWorkbench() {
                 </span>
               </motion.button>
             ))}
-          </motion.div>
+          </motion.div>}
           <div className="workshop-vignette" aria-hidden="true" />
+          {sceneState === "ready" && stations.map((station,index) => (
+            <button key={station.id} ref={element => { markers.current[index]=element; }}
+              className="workshop-hotspot workshop-hotspot--3d" type="button"
+              tabIndex={active === 0 ? 0 : -1} aria-hidden={active !== 0}
+              aria-label={`Explore ${station.title} on the workbench`}
+              onClick={() => goTo(index+1,true)}>
+              <span className="workshop-hotspot-number">0{index+1}</span>
+              <span className="workshop-hotspot-name">{station.title}<ArrowUpRight size={12} aria-hidden="true" /></span>
+            </button>
+          ))}
         </div>
 
         <div
