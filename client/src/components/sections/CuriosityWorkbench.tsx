@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Fan,
@@ -31,7 +32,7 @@ const stations = [
     screenHeight: 0.1915,
     screenWidth: 0.172,
     description:
-      "A clearer view of the systems behind a product. Watchpoint brings service health, errors, analytics, and custom metrics into one dashboard.",
+      "Service health, errors, analytics, and custom metrics together in one dashboard.",
     href: "https://watchpoint.dev/",
     link: "Explore Watchpoint",
   },
@@ -46,7 +47,7 @@ const stations = [
     screenHeight: 0.17,
     screenWidth: 0.057,
     description:
-      "Technology should bring us closer to a real human. I lead engineering at Somethings, connecting young people with peer support.",
+      "I lead engineering at Somethings, connecting young people with one-to-one peer support.",
     href: "https://www.somethings.com/",
     link: "Meet Somethings",
   },
@@ -61,7 +62,7 @@ const stations = [
     screenHeight: 0.121,
     screenWidth: 0.123,
     description:
-      "A little curiosity, worth keeping. AI-assisted flashcards and spaced repetition help make room for what you want to remember.",
+      "AI-assisted flashcards and spaced repetition for the ideas you want to remember.",
     href: "https://recollect-ai.netlify.app/",
     link: "Explore Recollect AI · beta",
   },
@@ -76,7 +77,7 @@ const stations = [
     screenHeight: 0.089,
     screenWidth: 0.142,
     description:
-      "My sauna hid the temperature when it was off. So I built an app with temperature history, fan controls, and a little less friction.",
+      "My sauna hid its temperature when it was off. I built an app to keep it visible, track its history, and control the fan.",
     href: "/blog/why-i-built-better-saunum",
     link: "Why I built it",
   },
@@ -91,7 +92,7 @@ const stations = [
     screenHeight: 0.245,
     screenWidth: 0.0635,
     description:
-      "A little practice, a little progress. I built Guitar Rudiments for focused sessions: guided drills, chord loops, a metronome, a tuner, and a practice journal.",
+      "I built a practice companion with guided drills, chord loops, a metronome, a tuner, and a journal.",
     href: "https://guitar-rudiments.netlify.app/",
     link: "Open Guitar Rudiments",
   },
@@ -112,7 +113,9 @@ export default function CuriosityWorkbench() {
   const frameRef = useRef<WorkshopFrame>({ progress: 0, active: 0, motion: false, visible: true, fanOn: true, flipped: false, alternate: false, strumming: false, storyWidth: 0, storyHeight: 0, mobile: false });
   const lens = useRef<HTMLDivElement>(null);
   const consoleRef = useRef<HTMLDivElement>(null);
+  const intro = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLDivElement>(null);
+  const navHadFocus = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const activeRef = useRef(0);
@@ -141,6 +144,37 @@ export default function CuriosityWorkbench() {
       ? currentAssets.alternate
       : currentAssets.primary
     : null;
+
+  // Focus the visible navigation, including when a station hides the initiating control.
+  const focusStation = useCallback((index: number) => {
+    const select = nav.current?.querySelector<HTMLSelectElement>("select");
+    if (select?.offsetParent) select.focus({ preventScroll: true });
+    else nav.current?.querySelector<HTMLButtonElement>(`[data-station-index="${index}"]`)
+      ?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    const element = intro.current;
+    if (!element) return;
+    let scheduled = 0;
+    let previousHeight = -1;
+    const measure = () => {
+      scheduled = 0;
+      const height = element.offsetHeight;
+      if (height === previousHeight) return;
+      previousHeight = height;
+      section.current?.style.setProperty("--workshop-intro-height", `${height}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(() => {
+      if (!scheduled) scheduled = requestAnimationFrame(measure);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(scheduled);
+    };
+  }, []);
 
   useEffect(() => {
     const element = consoleRef.current;
@@ -229,9 +263,7 @@ export default function CuriosityWorkbench() {
               ".workshop-overview, .workshop-hotspot",
             ))
         )
-          nav.current
-            ?.querySelectorAll<HTMLButtonElement>("button")
-            [nextActive]?.focus({ preventScroll: true });
+          focusStation(nextActive);
         activeRef.current = nextActive;
         setActive(nextActive);
         setAnnouncement("");
@@ -266,16 +298,14 @@ export default function CuriosityWorkbench() {
     cameraX,
     cameraY,
     cameraScale,
+    focusStation,
   ]);
 
   const goTo = useCallback(
     (index: number, focusNavigation = false) => {
       const element = section.current;
       if (!element) return;
-      if (focusNavigation)
-        nav.current
-          ?.querySelectorAll<HTMLButtonElement>("button")
-          [index]?.focus({ preventScroll: true });
+      if (focusNavigation) focusStation(index);
       const top = element.getBoundingClientRect().top + window.scrollY;
       const travel =
         element.offsetHeight -
@@ -285,7 +315,7 @@ export default function CuriosityWorkbench() {
         behavior: paused || reducedMotion ? "instant" : "smooth",
       });
     },
-    [paused, reducedMotion],
+    [paused, reducedMotion, focusStation],
   );
 
   pickRef.current = (index) => goTo(index, true);
@@ -330,12 +360,15 @@ export default function CuriosityWorkbench() {
 
   useEffect(() => {
     const container = nav.current;
-    const button = container?.querySelectorAll<HTMLButtonElement>("button")[active];
-    if (container && button) container.scrollTo({
+    const button = container?.querySelector<HTMLButtonElement>(`[data-station-index="${active}"]`);
+    if (navHadFocus.current &&
+        (document.activeElement === document.body || !(document.activeElement as HTMLElement)?.offsetParent))
+      focusStation(active);
+    if (container && button?.offsetParent) container.scrollTo({
       left: button.offsetLeft + button.offsetWidth / 2 - container.clientWidth / 2,
       behavior: motionEnabled ? "smooth" : "instant",
     });
-  }, [active, motionEnabled, size.width]);
+  }, [active, motionEnabled, size.width, focusStation]);
 
   const interact = async () => {
     if (!current) return;
@@ -454,7 +487,6 @@ export default function CuriosityWorkbench() {
                 <span className="workshop-hotspot-number">0{index + 1}</span>
                 <span className="workshop-hotspot-name">
                   {station.title}
-                  <ArrowUpRight size={12} aria-hidden="true" />
                 </span>
               </motion.button>
             ))}
@@ -467,7 +499,7 @@ export default function CuriosityWorkbench() {
               aria-label={`Explore ${station.title} on the workbench`}
               onClick={() => goTo(index+1,true)}>
               <span className="workshop-hotspot-number">0{index+1}</span>
-              <span className="workshop-hotspot-name">{station.title}<ArrowUpRight size={12} aria-hidden="true" /></span>
+              <span className="workshop-hotspot-name">{station.title}</span>
             </button>
           ))}
         </div>
@@ -476,30 +508,32 @@ export default function CuriosityWorkbench() {
           className="workshop-overview"
           data-visible={active === 0 ? "yes" : "no"}
         >
-          <p className="workshop-eyebrow">
-            NICK GATTUSO III · ENGINEER & TINKERER
-          </p>
-          <h1 id="hero-title">
-            Good things start
-            <br />with curiosity.
-          </h1>
-          <div className="workshop-overview-aside">
+          <div className="workshop-overview-heading">
+            <p className="workshop-eyebrow">
+              NICK GATTUSO III · ENGINEER & TINKERER
+            </p>
+            <h1 id="hero-title">
+              Good things start
+              <br />with curiosity.
+            </h1>
+          </div>
+          <div className="workshop-overview-aside" ref={intro}>
             <p>
-              I build software, lead teams, and tinker until things work better.
-              Here’s a look around.
+              I’m Nick, President of Collect Software and Head of Engineering
+              at Somethings. I build software, lead teams, and tinker with everyday problems.
             </p>
             <button
               type="button"
               onClick={() => goTo(1, true)}
               tabIndex={active === 0 ? 0 : -1}
             >
-              Take a look around <ArrowDown size={17} aria-hidden="true" />
+              Explore the workbench <ArrowDown size={17} aria-hidden="true" />
             </button>
           </div>
         </div>
 
         <div className="workshop-topbar">
-          <span><i aria-hidden="true" /> THE WORKBENCH</span>
+          <span>The workbench</span>
           <a href="#projects">
             Skip to project list <ArrowUpRight size={13} aria-hidden="true" />
           </a>
@@ -513,17 +547,18 @@ export default function CuriosityWorkbench() {
           >
             <div className="workshop-project-copy">
               <p className="workshop-eyebrow">{current?.theme}</p>
-              <h2>{current?.title}</h2>
-              <p>{current?.description}</p>
-              <a
-                href={current?.href}
-                {...(current?.href.startsWith("https")
-                  ? { target: "_blank", rel: "noopener noreferrer" }
-                  : {})}
-              >
-                {current?.link}
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </a>
+              <h2>
+                <a
+                  href={current?.href}
+                  aria-label={`${current?.title}: ${current?.link}${current?.href.startsWith("https") ? " (opens in a new tab)" : ""}`}
+                  {...(current?.href.startsWith("https")
+                    ? { target: "_blank", rel: "noopener noreferrer" }
+                    : {})}
+                >
+                  {current?.title}<ArrowUpRight size={20} aria-hidden="true" />
+                </a>
+              </h2>
+              <p>{current?.description}{current?.id === "remember" && " Currently in beta."}</p>
             </div>
             <div className="workshop-project-action">
               <span className="workshop-demo-label">
@@ -552,7 +587,7 @@ export default function CuriosityWorkbench() {
                     <ArrowRight size={17} aria-hidden="true" />
                   )}
                   {current?.id === "guitar"
-                    ? "Strum the guitar · sound"
+                    ? "Strum · sound"
                     : current?.id === "remember"
                     ? alternate
                       ? "Turn the card back"
@@ -573,7 +608,7 @@ export default function CuriosityWorkbench() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  View full screenshot{" "}
+                  Full screenshot{" "}
                   <ArrowUpRight size={12} aria-hidden="true" />
                 </a>
               ) : (
@@ -592,9 +627,18 @@ export default function CuriosityWorkbench() {
             ref={nav}
             role="group"
             aria-label="Explore the workshop"
+            onFocusCapture={() => { navHadFocus.current = true; }}
+            onBlurCapture={(event) => {
+              // CSS can blur a control as its breakpoint hides it, before the resize effect.
+              // Retain that focus intent; ordinary clicks outside the visible nav clear it.
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null) &&
+                  (event.target as HTMLElement).offsetParent)
+                navHadFocus.current = false;
+            }}
           >
             <button
               type="button"
+              data-station-index={0}
               onClick={() => goTo(0)}
               aria-pressed={active === 0}
             >
@@ -606,6 +650,7 @@ export default function CuriosityWorkbench() {
               <button
                 key={station.id}
                 type="button"
+                data-station-index={index + 1}
                 onClick={() => goTo(index + 1)}
                 aria-pressed={active === index + 1}
               >
@@ -618,6 +663,36 @@ export default function CuriosityWorkbench() {
               <span>{active === 0 ? "Scroll to explore" : `${active} of ${stations.length}`}</span>
               <ArrowDown size={15} aria-hidden="true" />
             </span>
+            <div className="workshop-mobile-navigation">
+              <button
+                type="button"
+                disabled={active === 0}
+                aria-label={active > 1 ? `Previous project: ${stations[active - 2].title}` : "Back to the whole bench"}
+                onClick={() => goTo(active - 1, true)}
+              >
+                <ArrowLeft size={18} aria-hidden="true" />
+              </button>
+              <label className="workshop-station-picker">
+                <span className="sr-only">Choose a workbench station</span>
+                <select value={active} onChange={(event) => goTo(Number(event.target.value))}>
+                  <option value={0}>The whole bench</option>
+                  {stations.map((station, index) => (
+                    <option key={station.id} value={index + 1}>{index + 1} / {stations.length} · {station.title}</option>
+                  ))}
+                </select>
+              </label>
+              {active < stations.length ? (
+                <button
+                  type="button"
+                  aria-label={`Next project: ${stations[active].title}`}
+                  onClick={() => goTo(active + 1, true)}
+                >
+                  <ArrowRight size={18} aria-hidden="true" />
+                </button>
+              ) : (
+                <a href="#projects" aria-label="Continue to all projects"><ArrowDown size={18} aria-hidden="true" /></a>
+              )}
+            </div>
           </div>
         </div>
         <span className="sr-only" role="status">

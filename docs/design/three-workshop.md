@@ -20,3 +20,13 @@ Static environmental geometry is batched by material; DPR is limited and shadows
 ## Verification
 
 Desktop and 390×844 phone views were inspected. Somethings image switching, Recollect flipping, fan on/off, explicit guitar strum, and motion pause were exercised. Compact 320×568 uses a scrollable story panel. The 844×390 landscape layout keeps the scene left and story right. Project hotspots and the native project-list exit were checked. Required repository checks: TypeScript, the existing test suite and production build.
+
+## December landing-page audit
+
+The three highest-impact changes keep the existing room and five stations:
+
+1. The first screen names Nick’s roles at Collect Software and Somethings, with an explicit “Explore the workbench” action. The project-list exit remains visible.
+2. Phones use a labelled native selector listing every station, with previous/next controls and a final exit to all projects. Desktop keeps the named station strip; the room labels use simpler framing. Keyboard focus follows the visible navigation across station changes and responsive breakpoints.
+3. Compact mobile project panels give the scene more room. Project titles link to the product or story, screenshot links remain available, and demo controls stay beside concise descriptions. The measured introduction and console sizes reserve scene space; short screens retain overflow scrolling when needed.
+
+Verified the shared HTML controls and image fallback at desktop, 390×844, 320×568 and 844×390. Checked primary-action keyboard activation, responsive focus transfer, project-list exit, fan toggle, flashcard flip, and pause behavior. Chrome reported WebGL disabled during this audit, so the unchanged Three.js renderer could not be visually reverified in this session. TypeScript, the 12-test suite and production build pass.
